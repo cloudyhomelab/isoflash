@@ -14,11 +14,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -121,7 +121,7 @@ func newModel() model {
 	confirm.Prompt = "› "
 	confirm.Placeholder = "/dev/…"
 
-	bar := progress.New(progress.WithDefaultGradient(), progress.WithWidth(barWidth))
+	bar := progress.New(progress.WithDefaultBlend(), progress.WithWidth(barWidth))
 	spin := spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(accentStyle))
 	return model{isoInput: iso, confirmInput: confirm, bar: bar, spin: spin}
 }
@@ -142,7 +142,7 @@ func (m model) Init() tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.bar.Width = min(barWidth, msg.Width-barMargin)
+		m.bar.SetWidth(min(barWidth, msg.Width-barMargin))
 		return m, nil
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -163,7 +163,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.step = stepFailed
 		}
 		return m, tea.Quit
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m.onCtrlC()
 		}
@@ -183,7 +183,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m.updateInputs(msg)
 }
 
-// updateInputs forwards non-key messages, such as cursor blinks, to the focused input.
+// updateInputs forwards non-key messages, such as cursor blinks and pastes, to the focused input.
 func (m model) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch m.step {
@@ -191,6 +191,12 @@ func (m model) updateInputs(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.isoInput, cmd = m.isoInput.Update(msg)
 	case stepConfirm:
 		m.confirmInput, cmd = m.confirmInput.Update(msg)
+	}
+	if _, pasted := msg.(tea.PasteMsg); pasted {
+		m.notice = ""
+		if m.step == stepISO {
+			m.refreshMatches()
+		}
 	}
 	return m, cmd
 }
@@ -232,7 +238,7 @@ func (m model) onCtrlC() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) updateDrive(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) updateDrive(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k":
 		m.cursor = max(m.cursor-1, 0)
@@ -260,7 +266,7 @@ func (m model) updateDrive(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) updateISO(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) updateISO(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.step = stepDrive
@@ -380,7 +386,7 @@ func isImage(name string) bool {
 	return ext == ".iso" || ext == ".img"
 }
 
-func (m model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) updateConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.step = stepISO
@@ -412,7 +418,7 @@ func (m model) startWrite() (tea.Model, tea.Cmd) {
 	return m, waitFor(m.progress)
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
 	var b strings.Builder
 	b.WriteString(titleStyle.Render("isoflash") + "  " + m.stepsView() + "\n\n")
 	switch m.step {
@@ -435,7 +441,7 @@ func (m model) View() string {
 	if help := m.help(); help != "" {
 		b.WriteString("\n" + mutedStyle.Render(help) + "\n")
 	}
-	return b.String()
+	return tea.NewView(b.String())
 }
 
 func (m model) stepsView() string {
