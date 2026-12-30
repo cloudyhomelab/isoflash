@@ -41,4 +41,4 @@ jobs:
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
           LOG_LEVEL: info
-        run: npx --yes renovate@45.54.6
+        run: npx --yes renovate@45.56.0
